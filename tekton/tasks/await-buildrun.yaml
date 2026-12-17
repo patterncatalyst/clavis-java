@@ -22,9 +22,14 @@ spec:
       type: string
       default: quay.io/openshift/origin-cli:5.0@sha256:b90e9e393568fd93861d1cd322dfa9294523a4d6c00bd897137c4b52c675ca0b
   results:
-    - name: BUILT_IMAGE_URL
-      description: Image repository (no tag, no digest). Deliberately not named IMAGE_URL, so Chains does not sign before the gate.
-    - name: BUILT_IMAGE_DIGEST
+    # Named WITHOUT an IMAGE_URL / IMAGE_DIGEST suffix on purpose. Tekton Chains
+    # type-hints signable images by strings.HasSuffix(name, "IMAGE_URL") and
+    # HasSuffix(name, "IMAGE_DIGEST"), so BUILT_IMAGE_URL would still match and
+    # Chains would sign this TaskRun's image BEFORE the scan gate. BUILT_REPO /
+    # BUILT_SHA do not match; only the post-gate emit-image task emits IMAGE_*.
+    - name: BUILT_REPO
+      description: Image repository (no tag, no digest).
+    - name: BUILT_SHA
       description: Pushed image digest, sha256:<64 hex>.
   steps:
     - name: await
@@ -77,7 +82,10 @@ spec:
         done
 
         digest="$(jp '{.status.output.digest}')"
-        image="$(jp '{.spec.output.image}')"
+        # This is an inline-spec BuildRun (create-buildrun embeds spec.build.spec),
+        # so the resolved output image lands in .status.buildSpec.output.image.
+        # .spec.output.image is empty for this shape; reading it left the repo blank.
+        image="$(jp '{.status.buildSpec.output.image}')"
         if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
           echo "BuildRun succeeded but .status.output.digest is '${digest}', not sha256:<64 hex>." >&2
           exit 1
@@ -87,6 +95,6 @@ spec:
         last="${repo##*/}"
         if [[ "$last" == *:* ]]; then repo="${repo%:*}"; fi
 
-        printf '%s' "$repo" > "$(results.BUILT_IMAGE_URL.path)"
-        printf '%s' "$digest" > "$(results.BUILT_IMAGE_DIGEST.path)"
+        printf '%s' "$repo" > "$(results.BUILT_REPO.path)"
+        printf '%s' "$digest" > "$(results.BUILT_SHA.path)"
         echo "built ${repo}@${digest}"

@@ -47,9 +47,9 @@ spec:
         name: clavis-syft-sbom
       params:
         - name: image-url
-          value: $(tasks.await-buildrun.results.BUILT_IMAGE_URL)
+          value: $(tasks.await-buildrun.results.BUILT_REPO)
         - name: image-digest
-          value: $(tasks.await-buildrun.results.BUILT_IMAGE_DIGEST)
+          value: $(tasks.await-buildrun.results.BUILT_SHA)
       workspaces:
         - name: sbom
           workspace: sbom
@@ -61,9 +61,9 @@ spec:
         name: clavis-scan-gate
       params:
         - name: image-url
-          value: $(tasks.await-buildrun.results.BUILT_IMAGE_URL)
+          value: $(tasks.await-buildrun.results.BUILT_REPO)
         - name: image-digest
-          value: $(tasks.await-buildrun.results.BUILT_IMAGE_DIGEST)
+          value: $(tasks.await-buildrun.results.BUILT_SHA)
         - name: central-endpoint
           value: $(params.central-endpoint)
     # Runs only after the gate passed. Chains signs the IMAGE_URL/IMAGE_DIGEST
@@ -74,9 +74,9 @@ spec:
         name: clavis-emit-image
       params:
         - name: image-url
-          value: $(tasks.await-buildrun.results.BUILT_IMAGE_URL)
+          value: $(tasks.await-buildrun.results.BUILT_REPO)
         - name: image-digest
-          value: $(tasks.await-buildrun.results.BUILT_IMAGE_DIGEST)
+          value: $(tasks.await-buildrun.results.BUILT_SHA)
   # Emitted only when every task above (including the gate) succeeded.
   # Tekton Chains (clavis-gitops S8) signs on IMAGE_URL + IMAGE_DIGEST.
   results:

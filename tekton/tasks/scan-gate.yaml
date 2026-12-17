@@ -6,8 +6,10 @@ metadata:
 spec:
   description: >-
     Gate on StackRox/RHACS policy: `roxctl image check` against the image by
-    digest. Exits non-zero (failing the pipeline) when a build-time enforced
-    policy is violated; the default policy blocks fixable CVEs.
+    digest. Exits non-zero (failing the pipeline) when a policy whose enforcement
+    includes "fail the build" is violated. Which policies enforce is configured
+    in Central as policy-as-code (clavis-gitops S9); the fixable-CVE policy is set
+    to fail the build there. roxctl image check has no flag to name policies.
   params:
     - name: image-url
       type: string
@@ -16,10 +18,6 @@ spec:
     - name: central-endpoint
       type: string
       description: StackRox Central host:port.
-    - name: policies
-      type: string
-      description: Comma-separated policy names to evaluate. Empty evaluates all build-lifecycle policies.
-      default: "Fixable Severity at least Important"
     - name: insecure-skip-tls-verify
       type: string
       description: "Set true only for CRC's self-signed Central route."
@@ -41,15 +39,15 @@ spec:
           value: $(params.central-endpoint)
         - name: IMAGE
           value: $(params.image-url)@$(params.image-digest)
-        - name: POLICIES
-          value: $(params.policies)
         - name: INSECURE
           value: $(params.insecure-skip-tls-verify)
       script: |
         #!/bin/bash
         set -euo pipefail
+        # No --policies flag: roxctl image check evaluates all policies and fails
+        # when one whose enforcement includes "fail the build" is violated. Which
+        # policies enforce is Central-side policy-as-code (clavis-gitops S9).
         args=(image check --endpoint "$CENTRAL" --image "$IMAGE" --output table --send-notifications=false)
-        [[ -n "$POLICIES" ]] && args+=(--policies "$POLICIES")
         [[ "$INSECURE" == "true" ]] && args+=(--insecure-skip-tls-verify)
         echo "roxctl ${args[*]}"
         # roxctl exits non-zero when an enforced policy fails; set -e fails the task.

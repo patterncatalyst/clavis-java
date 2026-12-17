@@ -11,16 +11,16 @@ create-buildrun -> await-buildrun -> syft-sbom -> scan-gate -> emit-image
 | Task | What it does |
 |---|---|
 | `clavis-create-buildrun` | Creates a Shipwright `BuildRun` with an inline build spec pinned to the commit under build, output `<repo>:<sha>`. Returns `BUILDRUN_NAME`. |
-| `clavis-await-buildrun` | Polls the BuildRun's `Succeeded` condition. On `True` it reads `.status.output.digest` and emits `BUILT_IMAGE_URL` / `BUILT_IMAGE_DIGEST`. It fails explicitly on `False`, on a timeout, on any status value it does not recognise, on a BuildRun still condition-less after the grace period, and on a digest that is not `sha256:<64 hex>` (Shipwright status-shape skew, R-SHP-skew). |
+| `clavis-await-buildrun` | Polls the BuildRun's `Succeeded` condition. On `True` it reads the digest from `.status.output.digest` and the repository from `.status.buildSpec.output.image` (the inline spec's resolved output), and emits `BUILT_REPO` / `BUILT_SHA`. It fails explicitly on `False`, on a timeout, on any status value it does not recognise, on a BuildRun still condition-less after the grace period, and on a digest that is not `sha256:<64 hex>` (Shipwright status-shape skew, R-SHP-skew). |
 | `clavis-syft-sbom` | Runs Syft against `repo@digest` (SPDX JSON into the `sbom` workspace), then attaches it to the image as an OCI referrer with `oras`. |
-| `clavis-scan-gate` | `roxctl image check` against `repo@digest`. A violated build-lifecycle policy that is enforced fails the task. Default policy: `Fixable Severity at least Important`. |
+| `clavis-scan-gate` | `roxctl image check` against `repo@digest`. It evaluates all policies and fails the task when one whose enforcement includes "fail the build" is violated. Which policies enforce is Central-side policy-as-code (clavis-gitops S9); the fixable-CVE policy is set to fail the build there. `roxctl image check` has no flag to name policies. |
 | `clavis-emit-image` | Re-publishes `IMAGE_URL` / `IMAGE_DIGEST`. |
 
 The image is addressed by digest from the moment the BuildRun finishes. The Build's output reference carries a tag only because the registry assigns the digest on push.
 
 ## Why a separate emit task
 
-Tekton Chains signs the type-hinted `IMAGE_URL` / `IMAGE_DIGEST` results of any TaskRun. The await task therefore names its results `BUILT_IMAGE_*`, and only `emit-image`, which runs after the scan gate, produces `IMAGE_URL` / `IMAGE_DIGEST`. An image that fails the gate is never signed. The pipeline exposes the same two names as pipeline results. Chains itself is configured later, in clavis-gitops.
+Tekton Chains type-hints signable images by matching result names with `strings.HasSuffix(name, "IMAGE_URL")` and `strings.HasSuffix(name, "IMAGE_DIGEST")`. A name like `BUILT_IMAGE_URL` still ends in `IMAGE_URL`, so it would match and Chains would sign the await task's image before the scan gate. The await task therefore names its results `BUILT_REPO` / `BUILT_SHA`, which do not match the suffix. Only `emit-image`, which runs after the scan gate, produces `IMAGE_URL` / `IMAGE_DIGEST`. An image that fails the gate is never signed. The pipeline exposes the same two names as pipeline results. Chains itself is configured later, in clavis-gitops.
 
 ## Prerequisites on the cluster
 
