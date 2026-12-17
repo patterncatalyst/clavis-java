@@ -1,0 +1,88 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: clavis-java-build
+  namespace: clavis
+spec:
+  description: >-
+    Shipwright build -> await digest -> Syft SBOM -> StackRox scan gate ->
+    emit IMAGE_URL / IMAGE_DIGEST for Tekton Chains.
+  params:
+    - name: git-revision
+      type: string
+      description: Commit SHA to build.
+    - name: image-repository
+      type: string
+      default: image-registry.openshift-image-registry.svc:5000/clavis/clavis-java
+    - name: central-endpoint
+      type: string
+    - name: build-name
+      type: string
+      default: clavis-java
+  workspaces:
+    - name: sbom
+    - name: dockerconfig
+      optional: true
+  tasks:
+    - name: create-buildrun
+      taskRef:
+        name: clavis-create-buildrun
+      params:
+        - name: build-name
+          value: $(params.build-name)
+        - name: git-revision
+          value: $(params.git-revision)
+        - name: output-image
+          value: $(params.image-repository):$(params.git-revision)
+    - name: await-buildrun
+      runAfter: [create-buildrun]
+      taskRef:
+        name: clavis-await-buildrun
+      params:
+        - name: buildrun-name
+          value: $(tasks.create-buildrun.results.BUILDRUN_NAME)
+    - name: syft-sbom
+      runAfter: [await-buildrun]
+      taskRef:
+        name: clavis-syft-sbom
+      params:
+        - name: image-url
+          value: $(tasks.await-buildrun.results.BUILT_REPO)
+        - name: image-digest
+          value: $(tasks.await-buildrun.results.BUILT_SHA)
+      workspaces:
+        - name: sbom
+          workspace: sbom
+        - name: dockerconfig
+          workspace: dockerconfig
+    - name: scan-gate
+      runAfter: [syft-sbom]
+      taskRef:
+        name: clavis-scan-gate
+      params:
+        - name: image-url
+          value: $(tasks.await-buildrun.results.BUILT_REPO)
+        - name: image-digest
+          value: $(tasks.await-buildrun.results.BUILT_SHA)
+        - name: central-endpoint
+          value: $(params.central-endpoint)
+    # Runs only after the gate passed. Chains signs the IMAGE_URL/IMAGE_DIGEST
+    # results of THIS task, so nothing is signed for an image that failed the scan.
+    - name: emit-image
+      runAfter: [scan-gate]
+      taskRef:
+        name: clavis-emit-image
+      params:
+        - name: image-url
+          value: $(tasks.await-buildrun.results.BUILT_REPO)
+        - name: image-digest
+          value: $(tasks.await-buildrun.results.BUILT_SHA)
+  # Emitted only when every task above (including the gate) succeeded.
+  # Tekton Chains (clavis-gitops S8) signs on IMAGE_URL + IMAGE_DIGEST.
+  results:
+    - name: IMAGE_URL
+      description: Repository of the gated image.
+      value: $(tasks.emit-image.results.IMAGE_URL)
+    - name: IMAGE_DIGEST
+      description: Digest of the gated image.
+      value: $(tasks.emit-image.results.IMAGE_DIGEST)

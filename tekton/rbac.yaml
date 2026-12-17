@@ -1,0 +1,27 @@
+# Lets the pipeline's ServiceAccount drive Shipwright BuildRuns in its namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: clavis-buildrun-driver
+  namespace: clavis
+rules:
+  - apiGroups: ["shipwright.io"]
+    resources: ["builds"]
+    verbs: ["get", "list"]
+  - apiGroups: ["shipwright.io"]
+    resources: ["buildruns"]
+    verbs: ["create", "get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: clavis-buildrun-driver
+  namespace: clavis
+subjects:
+  - kind: ServiceAccount
+    name: pipeline
+    namespace: clavis
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: clavis-buildrun-driver

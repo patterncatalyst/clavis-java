@@ -1,0 +1,30 @@
+# BuildRun template. tekton/tasks/create-buildrun.yaml instantiates this shape.
+# A BuildRun cannot override a Build's git revision in Shipwright v1beta1, so
+# the run carries an inline build spec (same source/strategy/params as
+# shipwright/build.yaml) with the commit under build pinned in it. That keeps
+# concurrent runs independent: nothing mutates the shared Build.
+# Applying it by hand also works:  oc create -f shipwright/buildrun.yaml
+apiVersion: shipwright.io/v1beta1
+kind: BuildRun
+metadata:
+  generateName: clavis-java-
+  namespace: clavis
+spec:
+  build:
+    spec:
+      source:
+        type: Git
+        git:
+          url: https://github.com/patterncatalyst/clavis-java
+          revision: main   # the pipeline sets the commit SHA
+        contextDir: .
+      strategy:
+        name: clavis-buildah
+        kind: ClusterBuildStrategy
+      paramValues:
+        - name: dockerfile
+          value: Containerfile
+      output:
+        image: image-registry.openshift-image-registry.svc:5000/clavis/clavis-java:r00   # pipeline sets <repo>:<sha>
+      timeout: 20m
+  serviceAccount: pipeline

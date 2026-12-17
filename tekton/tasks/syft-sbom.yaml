@@ -1,0 +1,57 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: clavis-syft-sbom
+  namespace: clavis
+spec:
+  description: >-
+    Generate an SPDX SBOM for an image addressed by digest with Syft, and attach
+    it to the image in the registry as an OCI referrer (oras).
+  params:
+    - name: image-url
+      type: string
+      description: Repository without tag or digest.
+    - name: image-digest
+      type: string
+    - name: syft-image
+      type: string
+      default: docker.io/anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03
+    - name: oras-image
+      type: string
+      default: ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4
+    - name: plain-http
+      type: string
+      description: Set "true" only for a non-TLS dev registry.
+      default: "false"
+  workspaces:
+    - name: sbom
+      description: Receives sbom.spdx.json.
+    - name: dockerconfig
+      description: Secret with registry credentials, projected so it contains config.json (see tekton/README.md).
+      readOnly: true
+      optional: true
+  steps:
+    - name: syft
+      image: $(params.syft-image)
+      env:
+        - name: DOCKER_CONFIG
+          value: $(workspaces.dockerconfig.path)
+      command: ["/syft"]
+      args:
+        - "registry:$(params.image-url)@$(params.image-digest)"
+        - "--output"
+        - "spdx-json=$(workspaces.sbom.path)/sbom.spdx.json"
+    - name: attach
+      image: $(params.oras-image)
+      env:
+        - name: DOCKER_CONFIG
+          value: $(workspaces.dockerconfig.path)
+      workingDir: $(workspaces.sbom.path)
+      command: ["/bin/oras"]
+      args:
+        - attach
+        - "--artifact-type"
+        - application/spdx+json
+        - "--plain-http=$(params.plain-http)"
+        - "$(params.image-url)@$(params.image-digest)"
+        - "sbom.spdx.json:application/spdx+json"
