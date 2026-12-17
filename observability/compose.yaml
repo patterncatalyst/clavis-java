@@ -1,0 +1,46 @@
+# Local observability for clavis-java: grafana/otel-lgtm all-in-one
+# (Grafana + Loki + Tempo + Mimir/Prometheus + OTel Collector).
+# Run: podman compose -f observability/compose.yaml up -d
+# Grafana http://localhost:3000   OTLP HTTP http://localhost:4318
+services:
+  lgtm:
+    # 0.43.0, pinned by digest (survey 2026-12-16).
+    image: docker.io/grafana/otel-lgtm:0.43.0@sha256:6e5adca86c16a083ab3b0b64a2b023e0edf2ab4aafd2135482fabc2e0e443de2
+    container_name: clavis-lgtm
+    mem_limit: 2g
+    ports:
+      - "3000:3000"   # Grafana
+      - "4318:4318"   # OTLP HTTP (apps export here)
+    environment:
+      # Local demo only: anonymous admin. Never expose this port beyond loopback.
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+    volumes:
+      # :Z relabels for SELinux (Fedora/RHEL); a no-op elsewhere.
+      - ./grafana/provisioning/datasources/datasources.yaml:/otel-lgtm/grafana/conf/provisioning/datasources/grafana-datasources.yaml:Z
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 40s
+
+  app:
+    image: localhost/clavis-java:dev   # podman build -f Containerfile -t clavis-java:dev .
+    container_name: clavis-app
+    mem_limit: 512m
+    profiles: ["app"]                  # opt-in: podman compose --profile app up -d
+    depends_on:
+      lgtm:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      # Service-name DNS inside the compose network, not localhost.
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4318
+      - OTEL_SERVICE_NAME=clavis-java
+
+networks:
+  default:
+    name: clavis-observability
