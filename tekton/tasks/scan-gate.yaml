@@ -18,6 +18,10 @@ spec:
     - name: central-endpoint
       type: string
       description: StackRox Central host:port.
+    - name: central-token-secret
+      type: string
+      default: stackrox-roxctl-token
+      description: Secret with key `token` (API token with image-check permission).
     - name: insecure-skip-tls-verify
       type: string
       description: "Set true only for CRC's self-signed Central route."
@@ -33,7 +37,7 @@ spec:
         - name: ROX_API_TOKEN
           valueFrom:
             secretKeyRef:
-              name: stackrox-api-token
+              name: $(params.central-token-secret)
               key: token
         - name: CENTRAL
           value: $(params.central-endpoint)

@@ -86,6 +86,10 @@ spec:
         # so the resolved output image lands in .status.buildSpec.output.image.
         # .spec.output.image is empty for this shape; reading it left the repo blank.
         image="$(jp '{.status.buildSpec.output.image}')"
+        if [[ -z "$image" ]]; then
+          echo "BuildRun ${BUILDRUN} succeeded but .status.buildSpec.output.image is empty (Shipwright status skew)." >&2
+          exit 1
+        fi
         if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
           echo "BuildRun succeeded but .status.output.digest is '${digest}', not sha256:<64 hex>." >&2
           exit 1

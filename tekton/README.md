@@ -22,6 +22,10 @@ The image is addressed by digest from the moment the BuildRun finishes. The Buil
 
 Tekton Chains type-hints signable images by matching result names with `strings.HasSuffix(name, "IMAGE_URL")` and `strings.HasSuffix(name, "IMAGE_DIGEST")`. A name like `BUILT_IMAGE_URL` still ends in `IMAGE_URL`, so it would match and Chains would sign the await task's image before the scan gate. The await task therefore names its results `BUILT_REPO` / `BUILT_SHA`, which do not match the suffix. Only `emit-image`, which runs after the scan gate, produces `IMAGE_URL` / `IMAGE_DIGEST`. An image that fails the gate is never signed. The pipeline exposes the same two names as pipeline results. Chains itself is configured later, in clavis-gitops.
 
+## The gate depends on Central enforcement
+
+`roxctl image check` exits 0 when no enforced build-stage policy exists, so the gate fails OPEN if Central is unconfigured. Enforcement is configured in clavis-gitops (S9); treat an enforced build-stage policy set to "fail the build" (the fixable-CVE policy) as a hard dependency of S8 signing. An in-pipeline preflight that asserts such a policy exists is tracked for a later iteration (it needs a live cluster to test).
+
 ## Prerequisites on the cluster
 
 - Shipwright Builds operator (v0.20.0 conventions) and OpenShift Pipelines.
