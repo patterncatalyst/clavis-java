@@ -1,0 +1,92 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: clavis-await-buildrun
+  namespace: clavis
+spec:
+  description: >-
+    Poll a Shipwright BuildRun until it succeeds, then emit the pushed image
+    digest. Fails explicitly on a failed run, a timeout, a status shape this
+    task does not understand (R-SHP-skew), or a missing/malformed digest.
+  params:
+    - name: buildrun-name
+      type: string
+    - name: timeout-seconds
+      type: string
+      default: "1500"
+    - name: condition-grace-seconds
+      type: string
+      description: How long a BuildRun may exist with no Succeeded condition before it counts as schema skew.
+      default: "90"
+    - name: oc-image
+      type: string
+      default: quay.io/openshift/origin-cli:5.0@sha256:b90e9e393568fd93861d1cd322dfa9294523a4d6c00bd897137c4b52c675ca0b
+  results:
+    - name: BUILT_IMAGE_URL
+      description: Image repository (no tag, no digest). Deliberately not named IMAGE_URL, so Chains does not sign before the gate.
+    - name: BUILT_IMAGE_DIGEST
+      description: Pushed image digest, sha256:<64 hex>.
+  steps:
+    - name: await
+      image: $(params.oc-image)
+      env:
+        - name: BUILDRUN
+          value: $(params.buildrun-name)
+        - name: TIMEOUT
+          value: $(params.timeout-seconds)
+        - name: GRACE
+          value: $(params.condition-grace-seconds)
+      script: |
+        #!/bin/bash
+        set -euo pipefail
+        [[ "$BUILDRUN" =~ ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$ ]] || { echo "invalid BuildRun name" >&2; exit 1; }
+        [[ "$TIMEOUT" =~ ^[0-9]+$ && "$GRACE" =~ ^[0-9]+$ ]] || { echo "timeouts must be integers" >&2; exit 1; }
+
+        jp() { oc get buildrun.shipwright.io "$BUILDRUN" -o "jsonpath=$1"; }
+        start=$SECONDS
+        while :; do
+          status="$(jp '{.status.conditions[?(@.type=="Succeeded")].status}')"
+          reason="$(jp '{.status.conditions[?(@.type=="Succeeded")].reason}')"
+          case "$status" in
+            True)
+              break ;;
+            False)
+              echo "BuildRun ${BUILDRUN} FAILED: reason=${reason}" >&2
+              jp '{.status.conditions[?(@.type=="Succeeded")].message}' >&2; echo >&2
+              exit 1 ;;
+            Unknown)
+              echo "BuildRun ${BUILDRUN}: running (reason=${reason})" ;;
+            "")
+              # No Succeeded condition. Normal for a few seconds after creation;
+              # past the grace period it means the API shape changed.
+              if (( SECONDS - start > GRACE )); then
+                echo "BuildRun ${BUILDRUN} has no Succeeded condition after ${GRACE}s; refusing to guess (Shipwright status skew)." >&2
+                oc get buildrun.shipwright.io "$BUILDRUN" -o jsonpath='{.status}' >&2; echo >&2
+                exit 1
+              fi
+              echo "BuildRun ${BUILDRUN}: waiting for first condition" ;;
+            *)
+              echo "BuildRun ${BUILDRUN}: unrecognised Succeeded status '${status}'; failing (Shipwright status skew)." >&2
+              exit 1 ;;
+          esac
+          if (( SECONDS - start > TIMEOUT )); then
+            echo "timed out after ${TIMEOUT}s waiting for BuildRun ${BUILDRUN}" >&2
+            exit 1
+          fi
+          sleep 10
+        done
+
+        digest="$(jp '{.status.output.digest}')"
+        image="$(jp '{.spec.output.image}')"
+        if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+          echo "BuildRun succeeded but .status.output.digest is '${digest}', not sha256:<64 hex>." >&2
+          exit 1
+        fi
+        # Strip a trailing :tag (a colon after the last slash) to leave the repository.
+        repo="${image%@*}"
+        last="${repo##*/}"
+        if [[ "$last" == *:* ]]; then repo="${repo%:*}"; fi
+
+        printf '%s' "$repo" > "$(results.BUILT_IMAGE_URL.path)"
+        printf '%s' "$digest" > "$(results.BUILT_IMAGE_DIGEST.path)"
+        echo "built ${repo}@${digest}"

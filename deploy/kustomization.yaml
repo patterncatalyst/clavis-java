@@ -1,0 +1,13 @@
+# Base for Argo CD (clavis-gitops). The image is always addressed by digest:
+# the pipeline's IMAGE_DIGEST result is written into `digest` below.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+  - route.yaml
+images:
+  - name: clavis-java
+    newName: image-registry.openshift-image-registry.svc:5000/clavis/clavis-java
+    # PLACEHOLDER (all zeros): replaced by the first real pipeline digest.
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

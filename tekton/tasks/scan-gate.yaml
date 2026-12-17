@@ -1,0 +1,56 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: clavis-scan-gate
+  namespace: clavis
+spec:
+  description: >-
+    Gate on StackRox/RHACS policy: `roxctl image check` against the image by
+    digest. Exits non-zero (failing the pipeline) when a build-time enforced
+    policy is violated; the default policy blocks fixable CVEs.
+  params:
+    - name: image-url
+      type: string
+    - name: image-digest
+      type: string
+    - name: central-endpoint
+      type: string
+      description: StackRox Central host:port.
+    - name: policies
+      type: string
+      description: Comma-separated policy names to evaluate. Empty evaluates all build-lifecycle policies.
+      default: "Fixable Severity at least Important"
+    - name: insecure-skip-tls-verify
+      type: string
+      description: "Set true only for CRC's self-signed Central route."
+      default: "false"
+    - name: roxctl-image
+      type: string
+      # Upstream StackRox 5.0.2 (matches the Central the survey pins).
+      default: quay.io/stackrox-io/roxctl:5.0.2@sha256:6bc5ddb2dc1453da6e24edf0f24cdf2417682d1c07a00a495e03e25820d9875e
+  steps:
+    - name: image-check
+      image: $(params.roxctl-image)
+      env:
+        - name: ROX_API_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: stackrox-api-token
+              key: token
+        - name: CENTRAL
+          value: $(params.central-endpoint)
+        - name: IMAGE
+          value: $(params.image-url)@$(params.image-digest)
+        - name: POLICIES
+          value: $(params.policies)
+        - name: INSECURE
+          value: $(params.insecure-skip-tls-verify)
+      script: |
+        #!/bin/bash
+        set -euo pipefail
+        args=(image check --endpoint "$CENTRAL" --image "$IMAGE" --output table --send-notifications=false)
+        [[ -n "$POLICIES" ]] && args+=(--policies "$POLICIES")
+        [[ "$INSECURE" == "true" ]] && args+=(--insecure-skip-tls-verify)
+        echo "roxctl ${args[*]}"
+        # roxctl exits non-zero when an enforced policy fails; set -e fails the task.
+        roxctl "${args[@]}"

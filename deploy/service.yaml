@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: clavis-java
+  labels:
+    app.kubernetes.io/name: clavis-java
+spec:
+  selector:
+    app.kubernetes.io/name: clavis-java
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: https
+      port: 8443
+      targetPort: https
