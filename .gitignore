@@ -1,0 +1,22 @@
+# Maven / Java
+target/
+*.class
+*.jar
+*.war
+*.log
+.mvn/wrapper/maven-wrapper.jar
+dependency-reduced-pom.xml
+# Quarkus
+.quarkus/
+quarkus.log
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+# OS / local
+.DS_Store
+*.local.md
+.env
