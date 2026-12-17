@@ -1,0 +1,84 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:base"
+  ],
+  "timezone": "America/New_York",
+  "schedule": [
+    "* 6-8 * * 1-5"
+  ],
+  "labels": [
+    "renovate",
+    "dependencies"
+  ],
+  "assignees": [
+    "patterncatalyst"
+  ],
+  "customManagers": [
+    {
+      "description": "Track Hummingbird runtime image versions in Containerfiles",
+      "customType": "regex",
+      "fileMatch": [
+        "(^|/)Containerfile$",
+        "(^|/)Dockerfile$"
+      ],
+      "matchStrings": [
+        "FROM\\s+(?<depName>registry\\.access\\.redhat\\.com/hi/[^:@\\s]+):(?<currentValue>[^\\s@]+)"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    },
+    {
+      "description": "Track UBI builder image versions in Containerfiles",
+      "customType": "regex",
+      "fileMatch": [
+        "(^|/)Containerfile$",
+        "(^|/)Dockerfile$"
+      ],
+      "matchStrings": [
+        "FROM\\s+(?<depName>registry\\.access\\.redhat\\.com/ubi[^:@\\s]+):(?<currentValue>[^\\s@]+)(@(?<currentDigest>sha256:[a-f0-9]+))?"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Group all UBI builder image updates",
+      "matchPackagePatterns": [
+        "registry.access.redhat.com/ubi.*"
+      ],
+      "groupName": "UBI builder images",
+      "automerge": false,
+      "labels": [
+        "renovate",
+        "ubi",
+        "builder"
+      ]
+    },
+    {
+      "description": "Never automerge major version bumps",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automerge": false,
+      "labels": [
+        "renovate",
+        "major-update",
+        "needs-review"
+      ]
+    },
+    {
+      "description": "Group Maven updates",
+      "matchManagers": [
+        "maven"
+      ],
+      "groupName": "Maven dependencies",
+      "automerge": false,
+      "labels": [
+        "renovate",
+        "maven"
+      ]
+    }
+  ]
+}
