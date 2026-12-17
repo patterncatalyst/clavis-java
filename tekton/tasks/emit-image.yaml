@@ -1,0 +1,33 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: clavis-emit-image
+  namespace: clavis
+spec:
+  description: >-
+    Re-publish the gated image reference as IMAGE_URL / IMAGE_DIGEST. Tekton
+    Chains (configured in clavis-gitops) signs and attests on these type-hinted
+    results, so this task must only run after the scan gate.
+  params:
+    - name: image-url
+      type: string
+    - name: image-digest
+      type: string
+  results:
+    - name: IMAGE_URL
+    - name: IMAGE_DIGEST
+  steps:
+    - name: emit
+      image: registry.access.redhat.com/ubi10/ubi-minimal:10.3@sha256:5d4c239582d5bb9e080ccc7f766330852edd66c3dc43dcb0f7c1d4ab39055b51
+      env:
+        - name: URL
+          value: $(params.image-url)
+        - name: DIGEST
+          value: $(params.image-digest)
+      script: |
+        #!/bin/bash
+        set -euo pipefail
+        [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "bad digest: $DIGEST" >&2; exit 1; }
+        printf '%s' "$URL" > "$(results.IMAGE_URL.path)"
+        printf '%s' "$DIGEST" > "$(results.IMAGE_DIGEST.path)"
+        echo "emitted ${URL}@${DIGEST}"

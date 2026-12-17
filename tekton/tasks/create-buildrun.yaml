@@ -1,0 +1,84 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: clavis-create-buildrun
+  namespace: clavis
+spec:
+  description: Instantiate a Shipwright BuildRun (inline build spec pinned to one commit) and return its name.
+  params:
+    - name: build-name
+      type: string
+      description: Used as the BuildRun name prefix.
+      default: clavis-java
+    - name: git-url
+      type: string
+      default: https://github.com/patterncatalyst/clavis-java
+    - name: git-revision
+      type: string
+      description: Commit SHA or ref to build.
+    - name: output-image
+      type: string
+      description: Registry reference with a per-run tag (the digest is assigned on push).
+    - name: service-account
+      type: string
+      default: pipeline
+    - name: oc-image
+      type: string
+      default: quay.io/openshift/origin-cli:5.0@sha256:b90e9e393568fd93861d1cd322dfa9294523a4d6c00bd897137c4b52c675ca0b
+  results:
+    - name: BUILDRUN_NAME
+      description: Name of the created BuildRun.
+  steps:
+    - name: create
+      image: $(params.oc-image)
+      env:
+        - name: BUILD_NAME
+          value: $(params.build-name)
+        - name: GIT_URL
+          value: $(params.git-url)
+        - name: GIT_REVISION
+          value: $(params.git-revision)
+        - name: OUTPUT_IMAGE
+          value: $(params.output-image)
+        - name: SERVICE_ACCOUNT
+          value: $(params.service-account)
+      script: |
+        #!/bin/bash
+        set -euo pipefail
+        # Parameters arrive through env vars (not interpolated into the script
+        # body) so a hostile revision string cannot inject shell or YAML.
+        for v in "$BUILD_NAME" "$SERVICE_ACCOUNT"; do
+          [[ "$v" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || { echo "invalid name: $v" >&2; exit 1; }
+        done
+        [[ "$GIT_URL" =~ ^https://[A-Za-z0-9./_-]{1,200}$ ]] || { echo "invalid git url" >&2; exit 1; }
+        [[ "$GIT_REVISION" =~ ^[A-Za-z0-9._/-]{1,255}$ ]] || { echo "invalid revision" >&2; exit 1; }
+        [[ "$OUTPUT_IMAGE" =~ ^[a-z0-9./:_-]{1,255}$ ]] || { echo "invalid output image" >&2; exit 1; }
+
+        name="$(cat <<YAML | oc create -f - -o jsonpath='{.metadata.name}'
+        apiVersion: shipwright.io/v1beta1
+        kind: BuildRun
+        metadata:
+          generateName: ${BUILD_NAME}-
+        spec:
+          build:
+            spec:
+              source:
+                type: Git
+                git:
+                  url: "${GIT_URL}"
+                  revision: "${GIT_REVISION}"
+                contextDir: .
+              strategy:
+                name: clavis-buildah
+                kind: ClusterBuildStrategy
+              paramValues:
+                - name: dockerfile
+                  value: Containerfile
+              output:
+                image: "${OUTPUT_IMAGE}"
+              timeout: 20m
+          serviceAccount: ${SERVICE_ACCOUNT}
+        YAML
+        )"
+        echo "created BuildRun ${name}"
+        printf '%s' "$name" > "$(results.BUILDRUN_NAME.path)"

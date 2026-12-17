@@ -1,0 +1,84 @@
+# Buildah ClusterBuildStrategy for Shipwright v0.20.0 (shipwright.io/v1beta1).
+# Builds the repo Containerfile; the Containerfile itself pins its UBI base
+# images by digest, so no base image is chosen here. The strategy's own tool
+# image is Red Hat's UBI-based buildah (ubi9/buildah, the only buildah image
+# on registry.access.redhat.com that pulls without a subscription login),
+# pinned by digest.
+apiVersion: shipwright.io/v1beta1
+kind: ClusterBuildStrategy
+metadata:
+  name: clavis-buildah
+spec:
+  parameters:
+    - name: dockerfile
+      description: Path of the Containerfile, relative to the source context.
+      type: string
+      default: Containerfile
+    - name: storage-driver
+      description: containers/storage driver. vfs needs no kernel privileges.
+      type: string
+      default: vfs
+    - name: tls-verify
+      description: Verify the destination registry TLS certificate.
+      type: string
+      default: "true"
+  steps:
+    - name: build-and-push
+      image: registry.access.redhat.com/ubi9/buildah:9.9-1797441276@sha256:86ef4e781963f1f8b10c654cb1ff41fdbf4d58998eaad18a058b2fd2d9041c68
+      imagePullPolicy: IfNotPresent
+      workingDir: $(params.shp-source-root)
+      securityContext:
+        privileged: false
+        runAsUser: 0
+        capabilities:
+          add: ["SETFCAP"]
+      env:
+        - name: STORAGE_DRIVER
+          value: $(params.storage-driver)
+        - name: BUILDAH_ISOLATION
+          value: chroot
+      command: ["/bin/bash"]
+      args:
+        - -c
+        - |
+          set -euo pipefail
+
+          # Trust the in-cluster registry's service-CA when present.
+          certdir=/tmp/registry-certs
+          mkdir -p "$certdir"
+          sa_ca=/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt
+          if [[ -r "$sa_ca" ]]; then cp "$sa_ca" "$certdir/ca.crt"; fi
+
+          buildah build \
+            --file "$(params.shp-source-context)/$(params.dockerfile)" \
+            --tag "$(params.shp-output-image)" \
+            "$(params.shp-source-context)"
+
+          buildah push \
+            --tls-verify="$(params.tls-verify)" \
+            --cert-dir "$certdir" \
+            --digestfile /tmp/image-digest \
+            "$(params.shp-output-image)" \
+            "docker://$(params.shp-output-image)"
+
+          # Shipwright reads these two result files into BuildRun .status.output.
+          tr -d '\n' < /tmp/image-digest > "$(results.shp-image-digest.path)"
+          buildah images --format '{{.Size}}' "$(params.shp-output-image)" | head -n1 | tr -d '\n' > "$(results.shp-image-size.path)"
+      volumeMounts:
+        - name: varlibcontainers
+          mountPath: /var/lib/containers
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+        limits:
+          cpu: "2"
+          memory: 4Gi
+  volumes:
+    - name: varlibcontainers
+      overridable: true
+      description: Image layer storage for buildah; overridable per Build.
+      emptyDir: {}
+  securityContext:
+    runAsUser: 0
+    runAsGroup: 0

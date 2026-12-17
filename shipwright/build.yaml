@@ -1,0 +1,28 @@
+# Build for clavis-java. Source is this repo; the strategy builds Containerfile.
+# The output reference is a TAG because a registry assigns the digest on push.
+# The digest is read back from BuildRun .status.output.digest, and everything
+# downstream (SBOM, scan, signing, deploy) addresses the image by that digest.
+apiVersion: shipwright.io/v1beta1
+kind: Build
+metadata:
+  name: clavis-java
+  namespace: clavis
+spec:
+  source:
+    type: Git
+    git:
+      url: https://github.com/patterncatalyst/clavis-java
+    contextDir: .
+  strategy:
+    name: clavis-buildah
+    kind: ClusterBuildStrategy
+  paramValues:
+    - name: dockerfile
+      value: Containerfile
+  output:
+    # Internal OpenShift registry. The pipeline overrides the tag per run.
+    image: image-registry.openshift-image-registry.svc:5000/clavis/clavis-java:r00
+  timeout: 20m
+  retention:
+    succeededLimit: 5
+    failedLimit: 3

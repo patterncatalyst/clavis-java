@@ -1,0 +1,16 @@
+# Placeholder Route (OpenShift). Host is assigned by the cluster's ingress.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: clavis-java
+  labels:
+    app.kubernetes.io/name: clavis-java
+spec:
+  to:
+    kind: Service
+    name: clavis-java
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
