@@ -7,7 +7,7 @@
 # fast-jar layout is used, not an uber-jar.
 
 # ---- Stage 1: build ---------------------------------------------------------
-FROM registry.access.redhat.com/ubi10/openjdk-25@sha256:1eaf1a950213ae887c8be41d3e698ab5d6f39ed3d6de67d27cba8387a2c55560 AS build
+FROM registry.access.redhat.com/ubi10/openjdk-25@sha256:9b2952a5c28173a7017aeeb78ee69f97846f8d0967d1fe704362b254913d91b6 AS build
 
 USER 0
 RUN mkdir /build && chown 185:0 /build
@@ -18,7 +18,7 @@ COPY --chown=185:0 src ./src
 RUN mvn -B -ntp package -DskipTests -Dmaven.javadoc.skip=true
 
 # ---- Stage 2: runtime -------------------------------------------------------
-FROM registry.access.redhat.com/ubi10/openjdk-25-runtime@sha256:bfc7f1a2b1d8f48e32f4cf1f9665e9eab63f1953c8776c3a70fe7112b011597f
+FROM registry.access.redhat.com/ubi10/openjdk-25-runtime@sha256:21c2251e4f3a405eaed17b50a4d844b4d8603bd56c6ccd4023bea844a0048827
 
 ENV LANGUAGE='en_US:en'
 
