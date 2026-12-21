@@ -8,7 +8,7 @@ spec:
     Gate on StackRox/RHACS policy: `roxctl image check` against the image by
     digest. Exits non-zero (failing the pipeline) when a policy whose enforcement
     includes "fail the build" is violated. Which policies enforce is configured
-    in Central as policy-as-code (clavis-gitops S9); the fixable-CVE policy is set
+    in Central as policy-as-code in clavis-gitops; the fixable-CVE policy is set
     to fail the build there. roxctl image check has no flag to name policies.
   params:
     - name: image-url
@@ -50,7 +50,7 @@ spec:
         set -euo pipefail
         # No --policies flag: roxctl image check evaluates all policies and fails
         # when one whose enforcement includes "fail the build" is violated. Which
-        # policies enforce is Central-side policy-as-code (clavis-gitops S9).
+        # policies enforce is Central-side policy-as-code in clavis-gitops.
         args=(image check --endpoint "$CENTRAL" --image "$IMAGE" --output table --send-notifications=false)
         [[ "$INSECURE" == "true" ]] && args+=(--insecure-skip-tls-verify)
         echo "roxctl ${args[*]}"

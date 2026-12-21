@@ -78,7 +78,7 @@ spec:
         - name: image-digest
           value: $(tasks.await-buildrun.results.BUILT_SHA)
   # Emitted only when every task above (including the gate) succeeded.
-  # Tekton Chains (clavis-gitops S8) signs on IMAGE_URL + IMAGE_DIGEST.
+  # Tekton Chains (configured in clavis-gitops) signs on IMAGE_URL + IMAGE_DIGEST.
   results:
     - name: IMAGE_URL
       description: Repository of the gated image.

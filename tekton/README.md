@@ -11,9 +11,9 @@ create-buildrun -> await-buildrun -> syft-sbom -> scan-gate -> emit-image
 | Task | What it does |
 |---|---|
 | `clavis-create-buildrun` | Creates a Shipwright `BuildRun` with an inline build spec pinned to the commit under build, output `<repo>:<sha>`. Returns `BUILDRUN_NAME`. |
-| `clavis-await-buildrun` | Polls the BuildRun's `Succeeded` condition. On `True` it reads the digest from `.status.output.digest` and the repository from `.status.buildSpec.output.image` (the inline spec's resolved output), and emits `BUILT_REPO` / `BUILT_SHA`. It fails explicitly on `False`, on a timeout, on any status value it does not recognise, on a BuildRun still condition-less after the grace period, and on a digest that is not `sha256:<64 hex>` (Shipwright status-shape skew, R-SHP-skew). |
+| `clavis-await-buildrun` | Polls the BuildRun's `Succeeded` condition. On `True` it reads the digest from `.status.output.digest` and the repository from `.status.buildSpec.output.image` (the inline spec's resolved output), and emits `BUILT_REPO` / `BUILT_SHA`. It fails explicitly on `False`, on a timeout, on any status value it does not recognise, on a BuildRun still condition-less after the grace period, and on a digest that is not `sha256:<64 hex>` (Shipwright status-shape skew). |
 | `clavis-syft-sbom` | Runs Syft against `repo@digest` (SPDX JSON into the `sbom` workspace), then attaches it to the image as an OCI referrer with `oras`. |
-| `clavis-scan-gate` | `roxctl image check` against `repo@digest`. It evaluates all policies and fails the task when one whose enforcement includes "fail the build" is violated. Which policies enforce is Central-side policy-as-code (clavis-gitops S9); the fixable-CVE policy is set to fail the build there. `roxctl image check` has no flag to name policies. |
+| `clavis-scan-gate` | `roxctl image check` against `repo@digest`. It evaluates all policies and fails the task when one whose enforcement includes "fail the build" is violated. Which policies enforce is Central-side policy-as-code in clavis-gitops; the fixable-CVE policy is set to fail the build there. `roxctl image check` has no flag to name policies. |
 | `clavis-emit-image` | Re-publishes `IMAGE_URL` / `IMAGE_DIGEST`. |
 
 The image is addressed by digest from the moment the BuildRun finishes. The Build's output reference carries a tag only because the registry assigns the digest on push.
@@ -24,14 +24,14 @@ Tekton Chains type-hints signable images by matching result names with `strings.
 
 ## The gate depends on Central enforcement
 
-`roxctl image check` exits 0 when no enforced build-stage policy exists, so the gate fails OPEN if Central is unconfigured. Enforcement is configured in clavis-gitops (S9); treat an enforced build-stage policy set to "fail the build" (the fixable-CVE policy) as a hard dependency of S8 signing. An in-pipeline preflight that asserts such a policy exists is tracked for a later iteration (it needs a live cluster to test).
+`roxctl image check` exits 0 when no enforced build-stage policy exists, so the gate fails OPEN if Central is unconfigured. Enforcement is configured in clavis-gitops; treat an enforced build-stage policy set to "fail the build" (the fixable-CVE policy) as a hard dependency of signing. An in-pipeline preflight that asserts such a policy exists is tracked for a later iteration (it needs a live cluster to test).
 
 ## Prerequisites on the cluster
 
 - Shipwright Builds operator (v0.20.0 conventions) and OpenShift Pipelines.
 - Namespace `clavis` with the `pipeline` ServiceAccount (`tekton/rbac.yaml` lets it manage BuildRuns).
 - `shipwright/clusterbuildstrategy-buildah.yaml` applied (cluster-scoped).
-- Secret `stackrox-api-token` (key `token`) holding a Central API token with image-check permission. Create it from your own shell; never commit it.
+- Secret `stackrox-roxctl-token` (key `token`) holding a Central API token with image-check permission. Create it from your own shell; never commit it.
 - The buildah step runs as UID 0 with `SETFCAP` and the vfs storage driver. Binding the `pipeline` ServiceAccount to an SCC that permits this is a cluster step.
 
 ## Running it
