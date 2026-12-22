@@ -1,5 +1,6 @@
 # clavis-java: multi-stage, UBI-only, images referenced by digest.
-# Build: podman build -f Containerfile -t clavis-java:dev .
+# Build: podman build --pull --no-cache -f Containerfile -t clavis-java:dev .
+# (--no-cache so the RPM upgrade step below fetches current fixes)
 #
 # Pins (docs/SURVEY.md): ubi10/openjdk-25:1.24 and ubi10/openjdk-25-runtime:1.24.
 # No crypto provider is bundled: TLS and digests come from the JDK in the
@@ -7,7 +8,7 @@
 # fast-jar layout is used, not an uber-jar.
 
 # ---- Stage 1: build ---------------------------------------------------------
-FROM registry.access.redhat.com/ubi10/openjdk-25@sha256:9b2952a5c28173a7017aeeb78ee69f97846f8d0967d1fe704362b254913d91b6 AS build
+FROM registry.access.redhat.com/ubi10/openjdk-25:1.24@sha256:9b2952a5c28173a7017aeeb78ee69f97846f8d0967d1fe704362b254913d91b6 AS build
 
 USER 0
 RUN mkdir /build && chown 185:0 /build
@@ -18,9 +19,18 @@ COPY --chown=185:0 src ./src
 RUN mvn -B -ntp package -DskipTests -Dmaven.javadoc.skip=true
 
 # ---- Stage 2: runtime -------------------------------------------------------
-FROM registry.access.redhat.com/ubi10/openjdk-25-runtime@sha256:21c2251e4f3a405eaed17b50a4d844b4d8603bd56c6ccd4023bea844a0048827
+FROM registry.access.redhat.com/ubi10/openjdk-25-runtime:1.24@sha256:21c2251e4f3a405eaed17b50a4d844b4d8603bd56c6ccd4023bea844a0048827
 
 ENV LANGUAGE='en_US:en'
+
+# Apply RPM fixes Red Hat has shipped since the base digest was built. The scan
+# gate fails an image with a fixable Important or Critical CVE, and a base image
+# can lag its own errata by days. The pin above still names a reviewed base;
+# this step only moves its packages to their latest fixed releases. The image
+# digest therefore varies between rebuilds; the pipeline's SBOM records the exact
+# RPM set of each digest it builds.
+USER 0
+RUN microdnf -y upgrade --refresh --setopt=install_weak_deps=0 && microdnf clean all
 
 COPY --from=build --chown=185 /build/target/quarkus-app/lib/ /deployments/lib/
 COPY --from=build --chown=185 /build/target/quarkus-app/*.jar /deployments/

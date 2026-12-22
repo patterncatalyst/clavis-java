@@ -12,7 +12,7 @@ create-buildrun -> await-buildrun -> syft-sbom -> scan-gate -> emit-image
 |---|---|
 | `clavis-create-buildrun` | Creates a Shipwright `BuildRun` with an inline build spec pinned to the commit under build, output `<repo>:<sha>`. Returns `BUILDRUN_NAME`. |
 | `clavis-await-buildrun` | Polls the BuildRun's `Succeeded` condition. On `True` it reads the digest from `.status.output.digest` and the repository from `.status.buildSpec.output.image` (the inline spec's resolved output), and emits `BUILT_REPO` / `BUILT_SHA`. It fails explicitly on `False`, on a timeout, on any status value it does not recognise, on a BuildRun still condition-less after the grace period, and on a digest that is not `sha256:<64 hex>` (Shipwright status-shape skew). |
-| `clavis-syft-sbom` | Runs Syft against `repo@digest` (SPDX JSON into the `sbom` workspace), then attaches it to the image as an OCI referrer with `oras`. |
+| `clavis-syft-sbom` | Runs Syft against `repo@digest` (SPDX JSON into the `sbom` workspace), then pushes it with `oras` to the image's repository under the tag `sha256-<hex>.sbom`, derived from the digest (the cosign tag convention; the OpenShift registry has no referrers API). |
 | `clavis-scan-gate` | `roxctl image check` against `repo@digest`. It evaluates all policies and fails the task when one whose enforcement includes "fail the build" is violated. Which policies enforce is Central-side policy-as-code in clavis-gitops; the fixable-CVE policy is set to fail the build there. `roxctl image check` has no flag to name policies. |
 | `clavis-emit-image` | Re-publishes `IMAGE_URL` / `IMAGE_DIGEST`. |
 
@@ -31,7 +31,8 @@ Tekton Chains type-hints signable images by matching result names with `strings.
 - Shipwright Builds operator (v0.20.0 conventions) and OpenShift Pipelines.
 - Namespace `clavis` with the `pipeline` ServiceAccount (`tekton/rbac.yaml` lets it manage BuildRuns).
 - `shipwright/clusterbuildstrategy-buildah.yaml` applied (cluster-scoped).
-- Secret `stackrox-roxctl-token` (key `token`) holding a Central API token with image-check permission. Create it from your own shell; never commit it.
+- Secret `stackrox-roxctl-token` (key `token`) holding a Central API token with image-check permission, and ConfigMap `stackrox-central-ca` (key `ca.pem`) holding Central's CA. clavis-gitops `stackrox/bootstrap.sh` creates both; never commit the token. The scan task mounts the ConfigMap, so without it the TaskRun waits in `ContainerCreating` until it times out.
+- Secret `clavis-registry-auth` (keys `.dockerconfigjson` and `config.json`) for the `dockerconfig` workspace, created by clavis-gitops `infrastructure/registry-auth.sh`.
 - The buildah step runs as UID 0 with `SETFCAP` and the vfs storage driver. Binding the `pipeline` ServiceAccount to an SCC that permits this is a cluster step.
 
 ## Running it
@@ -52,8 +53,8 @@ workspaces:
         - {key: .dockerconfigjson, path: config.json}
 ```
 
-Params: `git-revision` (commit SHA) and `central-endpoint` (`host:443`). For CRC's self-signed Central route, also set the scan task's `insecure-skip-tls-verify` to `true`.
+Params: `git-revision` (commit SHA) and `central-endpoint`, which clavis-gitops admission requires to be the in-cluster service `central.stackrox.svc:443`. The scan task verifies Central's certificate against ConfigMap `stackrox-central-ca` (key `ca.pem`); clavis-gitops `stackrox/bootstrap.sh` creates it, with the `stackrox-roxctl-token` Secret.
 
 ## Status
 
-Local checks only: YAML parses, the Shipwright resources validate against the v0.20.0 CRD schemas, and the await task's branch logic was exercised against a stubbed `oc`. Not yet verified on a cluster: the buildah step under SCC, the internal-registry push, `oras attach` against the OpenShift registry, the roxctl policy behaviour, and Chains signing.
+Local checks only: YAML parses, the Shipwright resources validate against the v0.20.0 CRD schemas, and the await task's branch logic was exercised against a stubbed `oc`. Not yet verified on a cluster: the buildah step under SCC, the internal-registry push, the roxctl policy behaviour, and Chains signing.

@@ -5,8 +5,11 @@ metadata:
   namespace: clavis
 spec:
   description: >-
-    Generate an SPDX SBOM for an image addressed by digest with Syft, and attach
-    it to the image in the registry as an OCI referrer (oras).
+    Generate an SPDX SBOM for an image addressed by digest with Syft, and push it
+    to the image's repository under the tag sha256-<hex>.sbom (oras), the same
+    tag convention cosign uses for .sig and .att. The OpenShift image registry
+    has no referrers API, and it rejects the tag index that `oras attach` falls
+    back to (an image stream needs a platform on every index entry).
   params:
     - name: image-url
       type: string
@@ -46,12 +49,24 @@ spec:
       env:
         - name: DOCKER_CONFIG
           value: $(workspaces.dockerconfig.path)
+        - name: REPO
+          value: $(params.image-url)
+        - name: DIGEST
+          value: $(params.image-digest)
+        - name: PLAIN_HTTP
+          value: $(params.plain-http)
       workingDir: $(workspaces.sbom.path)
-      command: ["/bin/oras"]
-      args:
-        - attach
-        - "--artifact-type"
-        - application/spdx+json
-        - "--plain-http=$(params.plain-http)"
-        - "$(params.image-url)@$(params.image-digest)"
-        - "sbom.spdx.json:application/spdx+json"
+      script: |
+        #!/bin/sh
+        set -eu
+        case "$DIGEST" in
+          sha256:*) hex=${DIGEST#sha256:} ;;
+          *) echo "unexpected digest: $DIGEST" >&2; exit 1 ;;
+        esac
+        case "$hex" in
+          *[!0-9a-f]*|"") echo "unexpected digest: $DIGEST" >&2; exit 1 ;;
+        esac
+        [ "${#hex}" -eq 64 ] || { echo "unexpected digest: $DIGEST" >&2; exit 1; }
+        oras push --plain-http="$PLAIN_HTTP" --artifact-type application/spdx+json \
+          --annotation "dev.clavis.sbom.subject=$REPO@$DIGEST" \
+          "$REPO:sha256-$hex.sbom" sbom.spdx.json:application/spdx+json
