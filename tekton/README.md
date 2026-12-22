@@ -20,7 +20,7 @@ The image is addressed by digest from the moment the BuildRun finishes. The Buil
 
 ## Why a separate emit task
 
-Tekton Chains type-hints signable images by matching result names with `strings.HasSuffix(name, "IMAGE_URL")` and `strings.HasSuffix(name, "IMAGE_DIGEST")`. A name like `BUILT_IMAGE_URL` still ends in `IMAGE_URL`, so it would match and Chains would sign the await task's image before the scan gate. The await task therefore names its results `BUILT_REPO` / `BUILT_SHA`, which do not match the suffix. Only `emit-image`, which runs after the scan gate, produces `IMAGE_URL` / `IMAGE_DIGEST`. An image that fails the gate is never signed. The pipeline exposes the same two names as pipeline results. Chains itself is configured later, in clavis-gitops.
+Tekton Chains type-hints signable images by matching result names with `strings.HasSuffix(name, "IMAGE_URL")` and `strings.HasSuffix(name, "IMAGE_DIGEST")`. A name like `BUILT_IMAGE_URL` still ends in `IMAGE_URL`, so it would match and Chains would sign the await task's image before the scan gate. The await task therefore names its results `BUILT_REPO` / `BUILT_SHA`, which do not match the suffix. Only `emit-image`, which runs after the scan gate, produces `IMAGE_URL` / `IMAGE_DIGEST`. This pipeline never signs an image that fails the gate. Chains would still sign the same image if another run on the cluster named it, so a verifier checks the signed provenance as well (clavis-gitops `infrastructure/verify-signing.sh`). The pipeline exposes the same two names as pipeline results. Chains itself is configured later, in clavis-gitops.
 
 ## The gate depends on Central enforcement
 
