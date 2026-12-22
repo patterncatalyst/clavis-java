@@ -7,7 +7,7 @@ spec:
   description: >-
     Poll a Shipwright BuildRun until it succeeds, then emit the pushed image
     digest. Fails explicitly on a failed run, a timeout, a status shape this
-    task does not understand (R-SHP-skew), or a missing/malformed digest.
+    task does not understand (Shipwright status-shape skew), or a missing/malformed digest.
   params:
     - name: buildrun-name
       type: string

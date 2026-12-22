@@ -1,0 +1,15 @@
+# Workspace volume for the `sbom` workspace of the clavis-java-build pipeline.
+# Passed to `tkn pipeline start` as:
+#   --workspace name=sbom,volumeClaimTemplateFile=clavis-java/tekton/sbom-pvc.yaml
+# tkn uses this as a volumeClaimTemplate, so a fresh PVC is bound per PipelineRun
+# and released when the run is pruned. CRC's default storageClass provisions it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: clavis-sbom
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
