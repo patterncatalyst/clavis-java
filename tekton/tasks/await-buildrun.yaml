@@ -20,7 +20,7 @@ spec:
       default: "90"
     - name: oc-image
       type: string
-      default: quay.io/openshift/origin-cli:5.0@sha256:b90e9e393568fd93861d1cd322dfa9294523a4d6c00bd897137c4b52c675ca0b
+      default: registry.redhat.io/openshift4/ose-cli-rhel9@sha256:5a237947139fa91d0bf0dc4367e497c70c90f8163e214ba48cd719cb2f93e53b
   results:
     # Named WITHOUT an IMAGE_URL / IMAGE_DIGEST suffix on purpose. Tekton Chains
     # type-hints signable images by strings.HasSuffix(name, "IMAGE_URL") and

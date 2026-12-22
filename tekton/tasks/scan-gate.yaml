@@ -28,8 +28,8 @@ spec:
       description: ConfigMap with key `ca.pem`, Central's CA; roxctl verifies TLS against it.
     - name: roxctl-image
       type: string
-      # Upstream StackRox 5.0.2 (matches the Central the survey pins).
-      default: quay.io/stackrox-io/roxctl:5.0.2@sha256:6bc5ddb2dc1453da6e24edf0f24cdf2417682d1c07a00a495e03e25820d9875e
+      # Red Hat roxctl 5.0.2 on UBI 9 (must match Central 5.0.2); multi-arch index digest.
+      default: registry.redhat.io/advanced-cluster-security/rhacs-roxctl-rhel9@sha256:a21ca54eb85b3847852d7f7e80fe71e623d45d9e1fb267f992cdb005e8907ed4
   steps:
     - name: image-check
       image: $(params.roxctl-image)
@@ -52,6 +52,9 @@ spec:
         # role and expiry are what limit it.
         - name: NAMESPACE
           value: $(context.taskRun.namespace)
+        # roxctl must match Central; a skewed client can misread policy results.
+        - name: ROXCTL_EXPECTED
+          value: "5.0.2"
       volumeMounts:
         - name: central-ca
           mountPath: /etc/stackrox-ca
@@ -59,6 +62,11 @@ spec:
       script: |
         #!/bin/bash
         set -euo pipefail
+        have="$(roxctl version)"
+        if [ "$have" != "$ROXCTL_EXPECTED" ]; then
+          echo "roxctl is $have; this gate needs $ROXCTL_EXPECTED to match Central" >&2
+          exit 1
+        fi
         # No --policies flag: roxctl image check evaluates all policies and fails
         # when one whose enforcement includes "fail the build" is violated. Which
         # policies enforce is Central-side policy-as-code in clavis-gitops.

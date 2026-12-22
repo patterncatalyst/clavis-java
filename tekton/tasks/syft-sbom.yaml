@@ -18,10 +18,10 @@ spec:
       type: string
     - name: syft-image
       type: string
-      default: docker.io/anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03
+      default: image-registry.openshift-image-registry.svc:5000/clavis-tools/syft@sha256:59670592e7a14f33f567b2afce8053ccfd7a951b46c8609c19394539c661e550
     - name: oras-image
       type: string
-      default: ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4
+      default: image-registry.openshift-image-registry.svc:5000/clavis-tools/oras@sha256:3bd79e6831817f758331addd67d37a637fc957a626a77e18705ef0a31752436c
     - name: plain-http
       type: string
       description: Set "true" only for a non-TLS dev registry.
@@ -39,7 +39,7 @@ spec:
       env:
         - name: DOCKER_CONFIG
           value: $(workspaces.dockerconfig.path)
-      command: ["/syft"]
+      command: ["/usr/local/bin/syft"]
       args:
         - "registry:$(params.image-url)@$(params.image-digest)"
         - "--output"
