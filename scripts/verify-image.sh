@@ -7,9 +7,11 @@ cd "$(dirname "$0")/.."
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # Containerfile: every FROM is a registry.access.redhat.com UBI image by digest.
+# A tag before the digest (name:1.24@sha256:...) is allowed as a readable hint;
+# the digest is required and is what the registry resolves.
 froms="$(grep -E '^FROM ' Containerfile)"
 while IFS= read -r line; do
-  [[ "$line" =~ ^FROM\ registry\.access\.redhat\.com/ubi10/[a-z0-9.-]+@sha256:[0-9a-f]{64}(\ AS\ [a-z]+)?$ ]] \
+  [[ "$line" =~ ^FROM\ registry\.access\.redhat\.com/ubi10/[a-z0-9.-]+(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}(\ AS\ [a-z]+)?$ ]] \
     || fail "FROM not UBI10-by-digest: $line"
 done <<<"$froms"
 [[ "$(grep -c '^FROM ' Containerfile)" -ge 2 ]] || fail "Containerfile is not multi-stage"
