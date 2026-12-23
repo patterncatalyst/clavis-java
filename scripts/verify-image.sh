@@ -22,7 +22,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # it, so no image is pulled outside a checked FROM.
 ubi_from='^FROM registry\.access\.redhat\.com/ubi10/[a-z0-9.-]+(:[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}( AS ([a-z]+))?$'
 any_from='^[[:space:]]*[Ff][Rr][Oo][Mm][[:space:]]'
-from_ref='(^|[[:space:],])-{0,2}[Ff][Rr][Oo][Mm]=([^,[:space:]]+)'
+from_ref='(^|[[:space:],=])-{0,2}[Ff][Rr][Oo][Mm]=([^,[:space:]]+)'
 stages=" " nfrom=0
 while IFS= read -r line || [[ -n "$line" ]]; do
   if [[ "$line" =~ $any_from ]]; then

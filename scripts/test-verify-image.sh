@@ -54,6 +54,7 @@ check "COPY --from an outside image"           fail "1,/--from=build/s|--from=bu
 check "copy --FROM, any case"                  fail "1,/--from=build/s|COPY --from=build|copy --FROM=elsewhere|"
 check_add "COPY --from a stage not yet defined" fail before 'COPY --from=build /a /b'
 check_add "RUN --mount from an outside image"  fail after  'RUN --mount=type=bind,from=docker.io/library/busybox,target=/x true'
+check_add "RUN --mount=from= an outside image" fail after  'RUN --mount=from=docker.io/library/busybox,target=/x true'
 check_add "RUN --mount from a defined stage"   pass after  'RUN --mount=type=bind,from=build,target=/x true'
 check "ML-KEM in namedGroups"            fail 's|namedGroups=secp256r1|namedGroups=X25519MLKEM768,secp256r1|'
 check "namedGroups not set"              fail '/^ENV JAVA_TOOL_OPTIONS=/d'
