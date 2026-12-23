@@ -31,6 +31,8 @@ jobs:
         run: mvn -B -ntp verify
       - name: Containerfile policy (UBI by digest, namedGroups pin)
         run: scripts/verify-image.sh
+      - name: Containerfile policy regression cases
+        run: scripts/test-verify-image.sh
 
   ci-ok:
     if: always()

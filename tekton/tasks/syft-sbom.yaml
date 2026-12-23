@@ -5,20 +5,17 @@ metadata:
   namespace: clavis
 spec:
   description: >-
-    Generate an SPDX SBOM for an image addressed by digest with Syft, and attach
-    it to the image in the registry as an OCI referrer (oras).
+    Generate an SPDX SBOM for an image addressed by digest with Syft, and push it
+    to the image's repository under the tag sha256-<hex>.sbom (oras), the same
+    tag convention cosign uses for .sig and .att. The OpenShift image registry
+    has no referrers API, and it rejects the tag index that `oras attach` falls
+    back to (an image stream needs a platform on every index entry).
   params:
     - name: image-url
       type: string
       description: Repository without tag or digest.
     - name: image-digest
       type: string
-    - name: syft-image
-      type: string
-      default: docker.io/anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03
-    - name: oras-image
-      type: string
-      default: ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4
     - name: plain-http
       type: string
       description: Set "true" only for a non-TLS dev registry.
@@ -30,28 +27,43 @@ spec:
       description: Secret with registry credentials, projected so it contains config.json (see tekton/README.md).
       readOnly: true
       optional: true
+  # The tool images carry no digest here: each cluster builds its own, and
+  # clavis-gitops tools/with-tool-images.sh adds the digests it recorded when
+  # this directory is applied. Applied without it, the tag does not exist.
   steps:
     - name: syft
-      image: $(params.syft-image)
+      image: image-registry.openshift-image-registry.svc:5000/clavis-tools/syft
       env:
         - name: DOCKER_CONFIG
           value: $(workspaces.dockerconfig.path)
-      command: ["/syft"]
+      command: ["/usr/local/bin/syft"]
       args:
         - "registry:$(params.image-url)@$(params.image-digest)"
         - "--output"
         - "spdx-json=$(workspaces.sbom.path)/sbom.spdx.json"
     - name: attach
-      image: $(params.oras-image)
+      image: image-registry.openshift-image-registry.svc:5000/clavis-tools/oras
       env:
         - name: DOCKER_CONFIG
           value: $(workspaces.dockerconfig.path)
+        - name: REPO
+          value: $(params.image-url)
+        - name: DIGEST
+          value: $(params.image-digest)
+        - name: PLAIN_HTTP
+          value: $(params.plain-http)
       workingDir: $(workspaces.sbom.path)
-      command: ["/bin/oras"]
-      args:
-        - attach
-        - "--artifact-type"
-        - application/spdx+json
-        - "--plain-http=$(params.plain-http)"
-        - "$(params.image-url)@$(params.image-digest)"
-        - "sbom.spdx.json:application/spdx+json"
+      script: |
+        #!/bin/sh
+        set -eu
+        case "$DIGEST" in
+          sha256:*) hex=${DIGEST#sha256:} ;;
+          *) echo "unexpected digest: $DIGEST" >&2; exit 1 ;;
+        esac
+        case "$hex" in
+          *[!0-9a-f]*|"") echo "unexpected digest: $DIGEST" >&2; exit 1 ;;
+        esac
+        [ "${#hex}" -eq 64 ] || { echo "unexpected digest: $DIGEST" >&2; exit 1; }
+        oras push --plain-http="$PLAIN_HTTP" --artifact-type application/spdx+json \
+          --annotation "dev.clavis.sbom.subject=$REPO@$DIGEST" \
+          "$REPO:sha256-$hex.sbom" sbom.spdx.json:application/spdx+json
