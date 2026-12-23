@@ -17,8 +17,21 @@ failures=0
 
 # check <name> <pass|fail> <sed expression applied to a copy of the Containerfile>
 check() {
-  local name=$1 want=$2 expr=$3 got
-  sed -e "$expr" Containerfile >"$tmp/Containerfile"
+  sed -e "$3" Containerfile >"$tmp/Containerfile"
+  verdict "$1" "$2"
+}
+# check_add <name> <pass|fail> <before|after> <line>: a copy with one line added
+# at the top or the end (printf, so leading blanks survive on any sed)
+check_add() {
+  if [[ $3 == before ]]; then
+    { printf '%s\n' "$4"; cat Containerfile; } >"$tmp/Containerfile"
+  else
+    { cat Containerfile; printf '%s\n' "$4"; } >"$tmp/Containerfile"
+  fi
+  verdict "$1" "$2"
+}
+verdict() {
+  local name=$1 want=$2 got
   if CONTAINERFILE="$tmp/Containerfile" scripts/verify-image.sh >/dev/null 2>&1; then got=pass; else got=fail; fi
   if [[ "$got" == "$want" ]]; then
     printf 'ok    %-34s %s\n' "$name" "$got"
@@ -35,6 +48,13 @@ check "non-UBI registry"                 fail "1,/^FROM /s|registry.access.redha
 check "UBI 9 instead of UBI 10"          fail "1,/^FROM /s|/ubi10/|/ubi9/|"
 check "short digest"                     fail "1,/^FROM /s|$digest|${digest:0:15}|"
 check "single stage"                     fail '/^FROM .*runtime/d'
+check_add "lowercase from, outside registry"   fail after  'from docker.io/library/busybox AS extra'
+check_add "indented FROM, outside registry"    fail after  '  FROM docker.io/library/busybox'
+check "COPY --from an outside image"           fail "1,/--from=build/s|--from=build|--from=docker.io/library/busybox|"
+check "copy --FROM, any case"                  fail "1,/--from=build/s|COPY --from=build|copy --FROM=elsewhere|"
+check_add "COPY --from a stage not yet defined" fail before 'COPY --from=build /a /b'
+check_add "RUN --mount from an outside image"  fail after  'RUN --mount=type=bind,from=docker.io/library/busybox,target=/x true'
+check_add "RUN --mount from a defined stage"   pass after  'RUN --mount=type=bind,from=build,target=/x true'
 check "ML-KEM in namedGroups"            fail 's|namedGroups=secp256r1|namedGroups=X25519MLKEM768,secp256r1|'
 check "namedGroups not set"              fail '/^ENV JAVA_TOOL_OPTIONS=/d'
 
