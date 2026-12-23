@@ -37,7 +37,12 @@ Tekton Chains type-hints signable images by matching result names with `strings.
 
 ## Running it
 
-Apply: `oc apply -k shipwright/ && oc apply -k tekton/`.
+Apply the strategy, then the pipeline through clavis-gitops `tools/with-tool-images.sh`, which adds the digests of the Syft and ORAS images your cluster built (`tools/build-tools.sh` there):
+
+```bash
+oc apply -k shipwright/
+../clavis-gitops/tools/with-tool-images.sh tekton/ | oc apply -f -
+```
 
 A PipelineRun binds two workspaces. For registry credentials, project the pull/push Secret so it contains `config.json`:
 
