@@ -1,6 +1,6 @@
 # Tekton pipeline
 
-`pipeline.yaml` (`clavis-java-build`) drives a Shipwright build and gates the result. It is authored from repo files and has not yet run on a cluster.
+`pipeline.yaml` (`clavis-java-build`) drives a Shipwright build and gates the result. It has run on OpenShift Local 4.22.14; see Status.
 
 ## Flow
 
@@ -62,4 +62,4 @@ Params: `git-revision` (commit SHA) and `central-endpoint`, which clavis-gitops 
 
 ## Status
 
-Local checks only: YAML parses, the Shipwright resources validate against the v0.20.0 CRD schemas, and the await task's branch logic was exercised against a stubbed `oc`. Not yet verified on a cluster: the buildah step under SCC, the internal-registry push, the roxctl policy behaviour, and Chains signing.
+Run on OpenShift Local 4.22.14 (the clavis site's modules 6 to 9 quote the output): the buildah step under `pipelines-scc`, the push to the internal registry, the SBOM push, the scan gate passing the built image and failing an old UBI image with fixable CVEs, and Tekton Chains signing the gated digest, checked with clavis-gitops `infrastructure/verify-signing.sh`. Locally, the YAML parses, the Shipwright resources validate against the v0.20.0 CRD schemas, and the await task's branch logic is exercised against a stubbed `oc`.
