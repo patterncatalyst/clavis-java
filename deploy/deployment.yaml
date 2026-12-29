@@ -6,7 +6,9 @@ metadata:
     app.kubernetes.io/name: clavis-java
     app.kubernetes.io/part-of: clavis
 spec:
-  replicas: 1
+  # The Rollout (rollout.yaml) owns the replica count and runs the pods; the
+  # Deployment is only its pod template.
+  replicas: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: clavis-java

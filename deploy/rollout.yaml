@@ -1,0 +1,31 @@
+# Argo Rollouts canary for the Deployment in deployment.yaml. The Rollout takes
+# its pod template from the Deployment (workloadRef) and scales the Deployment
+# down as the Rollout's own ReplicaSets become ready, so the Deployment stays
+# the single place the image and pod spec are written. With two replicas and
+# no mesh, setWeight 50 means one pod on the new digest and one on the old.
+# The canary pauses until someone promotes it (kubectl argo rollouts promote),
+# then goes to 100%. Each ReplicaSet is admitted by RHACS like any other, so an
+# unsigned digest stops at the canary.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: clavis-java
+  labels:
+    app.kubernetes.io/name: clavis-java
+    app.kubernetes.io/part-of: clavis
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: clavis-java
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: clavis-java
+    scaleDown: progressively
+  strategy:
+    canary:
+      steps:
+        - setWeight: 50
+        - pause: {}
