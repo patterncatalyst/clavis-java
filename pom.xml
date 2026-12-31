@@ -52,12 +52,12 @@
       <artifactId>quarkus-micrometer-opentelemetry</artifactId>
     </dependency>
 
-    <!-- The remediation-loop exercise (clavis site, module 14): a dependency
-         with a fixable Critical CVE, which the scan gate must stop. -->
+    <!-- The remediation-loop exercise (clavis site, module 14): 1.9 carried
+         CVE-2022-42889 (Critical, fixed in 1.10.0); 1.15.0 is the fix. -->
     <dependency>
       <groupId>org.apache.commons</groupId>
       <artifactId>commons-text</artifactId>
-      <version>1.9</version>
+      <version>1.15.0</version>
     </dependency>
 
     <dependency>
