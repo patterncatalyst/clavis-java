@@ -1,0 +1,3 @@
+# Paths the platform policy gate (clavis-gitops policy/check-repo.sh) skips.
+# The local podman compose stack never reaches the cluster.
+observability/*

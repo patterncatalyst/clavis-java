@@ -1,10 +1,13 @@
-# Fast CI gate. The single check the branch ruleset requires: ci-ok.
+# Fast CI gate. The branch ruleset requires ci-ok and policy-ok.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   scaffold:
@@ -34,12 +37,36 @@ jobs:
       - name: Containerfile policy regression cases
         run: scripts/test-verify-image.sh
 
+  # The platform policy from clavis-gitops at a pinned commit (bump the ref
+  # after a policy change): every manifest and Containerfile in this repository.
+  policy-ok:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: lane
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: patterncatalyst/clavis-gitops
+          ref: 767b8f64e4441a288c7c07ff5b28417bd6a5e3ca # main
+          path: gitops
+          persist-credentials: false
+      - name: Install conftest and OPA (pinned, checksum-verified)
+        run: |
+          gitops/policy/install-tools.sh "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Platform policy over the repository
+        run: gitops/policy/check-repo.sh lane
+
   ci-ok:
     if: always()
-    needs: [scaffold, build]
+    needs: [scaffold, build, policy-ok]
     runs-on: ubuntu-latest
     steps:
       - name: All needed jobs succeeded or were skipped
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: jq -e 'to_entries | all(.value.result == "success" or .value.result == "skipped")' <<<"$NEEDS"
+        run: |
+          jq -e 'to_entries | all(.value.result == "success" or .value.result == "skipped")' <<<"$NEEDS"
+          jq -e '.["policy-ok"].result == "success"' <<<"$NEEDS"

@@ -28,6 +28,14 @@ Run locally: `mvn verify`, then `podman build -f Containerfile -t clavis-java:de
 
 The pipeline ran on OpenShift Local 4.22.14: the Shipwright build, the SPDX SBOM pushed beside the image, the RHACS scan gate (passing this image and failing an old UBI image with fixable CVEs), and Tekton Chains signing of the gated digest. The site's modules 6 to 9 quote the pipeline output, and module 10 the signed-only admission that follows. FIPS-mode behaviour, including the TLS 1.3 handshake with the `jdk.tls.namedGroups` fix, needs a FIPS host and is not verified here.
 
+## Policy gate
+
+CI runs the platform policy from [clavis-gitops](https://github.com/patterncatalyst/clavis-gitops/tree/main/policy) at a pinned commit over every manifest and Containerfile here; the `policy-ok` check must pass before a merge. `.policy-ignore` lists the paths it skips (the local compose stack). To run it by hand with clavis-gitops checked out beside this repository (needs conftest, opa, yq and kubectl; `../clavis-gitops/policy/install-tools.sh ~/.local/bin` installs the first two):
+
+```bash
+../clavis-gitops/policy/check-repo.sh .
+```
+
 ## Pinned versions
 
 [`docs/SURVEY.md`](docs/SURVEY.md) records the tool, operator, and base-image pins this build uses.
