@@ -8,7 +8,7 @@
 # fast-jar layout is used, not an uber-jar.
 
 # ---- Stage 1: build ---------------------------------------------------------
-FROM registry.access.redhat.com/ubi10/openjdk-25:1.24@sha256:9b2952a5c28173a7017aeeb78ee69f97846f8d0967d1fe704362b254913d91b6 AS build
+FROM registry.access.redhat.com/ubi10/ubi:latest AS build
 
 USER 0
 RUN mkdir /build && chown 185:0 /build
